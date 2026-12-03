@@ -2,7 +2,7 @@
 
 本文件记录项目的变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。版本段落只在实际发版（打 tag / 创建 release）后添加。
 
-## Unreleased
+## [1.0.0] - 2026-12-03
 
 ### Added
 
