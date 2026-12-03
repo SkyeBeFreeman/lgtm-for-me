@@ -1,0 +1,100 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  # 手动重跑：CHANGELOG 补好版本段落后，不必删 tag 重推。
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的 tag，例如 v1.0.0'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # 测试由 test.yml 在 push 到 main 与 PR 时承担，这里只做版本校验与打包，不重复跑。
+      - name: Resolve and verify version
+        env:
+          TAG_INPUT: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag="${TAG_INPUT:-$REF_NAME}"
+          version="$(node -p "require('./manifest.json').version")"
+          pkg_version="$(node -p "require('./package.json').version")"
+          if [ "${tag#v}" != "$version" ]; then
+            echo "::error::tag $tag does not match manifest.json version $version"
+            exit 1
+          fi
+          if [ "$pkg_version" != "$version" ]; then
+            echo "::error::package.json version $pkg_version does not match manifest.json version $version"
+            exit 1
+          fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # Chrome 稳定版只允许从 Web Store 安装 crx，所以分发解压后可加载的 zip：
+      # 包内保留一层 lgtm-for-me/ 目录，用户解压后直接选中该目录即可加载。
+      # 不用 GitHub 自动生成的源码包：它夹带 tests/、.github/ 等开发文件，外层目录名随 tag 变化，
+      # 且 Web Store 要求 zip 根目录就是 manifest.json，届时仍要重新打包。
+      - name: Build extension package
+        run: |
+          set -euo pipefail
+          root="dist/lgtm-for-me"
+          mkdir -p "$root/icons"
+          cp manifest.json background.js common.js content.js options.html options.js LICENSE "$root/"
+          cp icons/icon-16.png icons/icon-32.png icons/icon-48.png icons/icon-128.png "$root/icons/"
+          (cd dist && zip -qr "lgtm-for-me-${VERSION}.zip" lgtm-for-me)
+          unzip -Z1 "dist/lgtm-for-me-${VERSION}.zip"
+          unzip -Z1 "dist/lgtm-for-me-${VERSION}.zip" | grep -qx 'lgtm-for-me/manifest.json'
+          (cd dist && sha256sum "lgtm-for-me-${VERSION}.zip" > "lgtm-for-me-${VERSION}.zip.sha256")
+
+      # GitHub 内置的 Generated release notes 只统计已合并的 PR，本仓库直接推送 main，
+      # 生成结果只有一行 Full Changelog，所以改用 CHANGELOG 的版本段落作为唯一来源。
+      - name: Extract release notes from CHANGELOG
+        run: |
+          set -euo pipefail
+          notes="dist/release-notes.md"
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { inside = 1; next }
+            inside && /^## / { exit }
+            inside { print }
+          ' CHANGELOG.md | sed -e '/./,$!d' > "$notes"
+          if [ ! -s "$notes" ]; then
+            echo "::error::CHANGELOG.md 缺少 ## [$VERSION] 段落，请把 Unreleased 内容迁到版本段落后重跑本 workflow"
+            exit 1
+          fi
+          cat "$notes"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          zip="dist/lgtm-for-me-${VERSION}.zip"
+          sum="${zip}.sha256"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "release $TAG 已存在，更新说明与附件"
+            gh release edit "$TAG" --title "$TAG" --notes-file dist/release-notes.md
+            gh release upload "$TAG" "$zip" "$sum" --clobber
+          else
+            gh release create "$TAG" --title "$TAG" --verify-tag --notes-file dist/release-notes.md "$zip" "$sum"
+          fi

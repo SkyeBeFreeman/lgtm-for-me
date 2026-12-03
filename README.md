@@ -9,7 +9,18 @@
 - 规则变更实时生效；站内跳转后按钮会自动显隐。
 - 不读取凭据或 token，不发起网络请求，不自动发送评论，不执行 Approve。
 
-## 安装（开发版）
+## 安装
+
+### 从 Release 安装
+
+1. 打开 [Releases](https://github.com/SkyeBeFreeman/lgtm-for-me/releases)，下载最新版本的 `lgtm-for-me-<版本>.zip`。
+2. 解压得到 `lgtm-for-me/` 文件夹。
+3. 打开 `chrome://extensions`，开启右上角的「开发者模式」，点「加载已解压的扩展程序」，选择该文件夹。
+4. 点工具栏图标打开选项页。
+
+Chrome 稳定版不允许从 Web Store 之外安装 `.crx`，所以对外分发的是解压加载的 zip 包，**不要**把 zip 直接拖进浏览器。下载后可用同名的 `.zip.sha256` 校验完整性（macOS：`shasum -a 256 -c <文件>`；Linux：`sha256sum -c <文件>`）。
+
+### 从源码安装（开发版）
 
 1. 克隆本仓库，打开 `chrome://extensions`。
 2. 开启右上角的「开发者模式」。

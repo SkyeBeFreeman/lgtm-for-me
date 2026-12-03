@@ -11,6 +11,7 @@
 - 默认支持 GitHub PR 与 GitLab MR；其他 http / https 评审站点通过 URL 规则与按需授权启用。
 - 选项页：规则增删改与启停、「添加后立即授权」开关、未授权站点的手动启用入口。
 - `npm test` 单元测试覆盖规则校验、URL 匹配、脚本注册与授权决策。
+- 推送 `v*` tag 时由 GitHub Actions 自动校验版本、构建可解压加载的扩展 zip 包（附 `.sha256`），并用 `CHANGELOG.md` 对应版本段落生成 Release 说明。
 
 ### Fixed
 
